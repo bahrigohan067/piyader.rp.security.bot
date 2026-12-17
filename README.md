@@ -1,97 +1,71 @@
-# 🛡️ Piyader RP - Zero-Crash Yüksek Seviye Güvenlik & Hafıza Botu
+# Piyade Güvenlik Botu (v2.0.0)
 
-Piyader RP sunucusu için geliştirilmiş; **sıfır-çökme (zero-crash)** mimarisine sahip, sunucudaki her olayı kalıcı hafızasında saklayan (SQLite WAL Persistent Engine), kademeli ceza ve otomatik geri yükleme yetenekli profesyonel Discord güvenlik botu.
+Çok sunuculu, gerçek zamanlı denetim kaydı (`GuildAuditLogEntryCreate`) tabanlı Discord güvenlik botu.
 
----
+## Özellikler
 
-## 📋 Muaf Tutulan (Whitelist) Roller
+- **Gerçek zamanlı denetim koruması:** Kanal/rol silme, yetkisiz kritik rol verme, rol gaspı (saldırgan cezalandırılır, mağdurun rolleri geri verilir), toplu kanal/rol açma, kanal izin değişikliği, toplu ban/kick, prune, izinsiz bot, izinsiz webhook, sunucu ayarı değişikliği ve emoji/çıkartma silme.
+- **Sohbet koruması:** Oltalama bağlantıları, spam, toplu etiket (`@everyone` / 5+ etiket) ve davet bağlantıları (düzenlenen mesajlar ve webhook/bot mesajları dahil).
+- **Raid koruması:** Kısa sürede toplu girişte otomatik koruma (5 dakika) ve yeni hesap (< 3 gün) bildirimi.
+- **Otomatik yedekleme:** Her 30 dakikada bir ve muaf yetkili değişikliklerinden sonra SQLite (`node:sqlite`) veritabanına rol/kanal/izin yedeği alır (sunucu başına son 48 yedek).
+- **Çok sunuculu yapı:** Her sunucunun ayarları, koruma durumu, olayları ve yedekleri ayrı tutulur. Yeni eklenen sunucular otomatik olarak **gözlem modunda** başlar.
+- **Tek sahip kontrolü:** `/guvenlik` komutunu yalnızca `sunucular.js` içindeki `SAHIP_ID` kullanabilir.
 
-Aşağıdaki roller bütün koruma ve limit kurallarından otomatik olarak **tam muaf** tutulmuştur:
+## Gereksinimler
 
-| Sıra | Rol Adı | Rol ID |
-| :---: | :--- | :--- |
-| **1** | `@\| 𖣂` | `1545525713032184039` |
-| **2** | `@\|👤KURUCU` | `1529546007635824680` |
-| **3** | `@W` | `1542271077206458489` |
-| **4** | `@Sunucu Botu` | `1544590583106895913` |
-| **5** | `@BOTS` | `1542262938478575636` |
-| **6** | `@🤖ER-LC PİYADELERİ` | `1544152662784876627` |
-| **7** | `@\| 🤖 ER-LC PİYADELERİ \| [yan çar]` | `1547579436361060465` |
-| **10** | `@\|👤Üst Yönetim` | `1539167256246747186` |
+- Node.js `>= 22.13.0` (`node:sqlite` desteği için)
+- Discord Developer Portal > Bot altında **Server Members Intent** ve **Message Content Intent** açık olmalıdır.
 
-*Not: Sunucu sahibi (`guild.ownerId`), botun kendisi ve `.env` dosyasındaki `OWNER_ID` her zaman tam dokunulmazlığa sahiptir.*
+## Dosya Yapısı
 
-### 🤖 Ekosistem Botları (Mutual Denial of Service / Suicide Loop Koruması)
-Piyade RP bünyesindeki diğer botların moderasyon (`/ban`, `/kick`) veya bilet açma işlemleri sırasında Güvenlik Botu ile çarpışmaması ve yanlışlıkla banlanmaması için `.env` ve `config.js` dosyalarında doğrudan tanımlanmıştır:
-* `PIYADE_BOT_ID`: Ana Moderasyon Botu (`piyade.rp.bot`)
-* `AI_BOT_ID`: Yapay Zeka Botu (`piyade.rp.yapay.zeka.bot`)
-* `MUSIC_BOT_ID`: Müzik Botu (`piyade.rp.music.bot`)
-* `BOT_1_ID`: Oyun & ER:LC Botu (`piyade.rp.bot.1`)
-* `REHBER_BOT_ID`: Rehber Botu (`piyade.rp.bot.rehber`)
-* *(Ayrıca bu botlar `@Sunucu Botu` veya `@BOTS` rolü taşıdığında da dinamik olarak otomatik korunur).*
+- `sunucular.js` — Genel ayarlar (`SAHIP_ID`, log sunucusu/kanalı, ceza türü) ve ilk kurulum sunucu varsayılanları.
+- `src/index.js` — Bot giriş noktası, yeni sunucu kaydı ve periyodik yedekleme.
+- `src/db.js` — Kalıcı SQLite veritabanı (`guvenlik.db`).
+- `src/ortak.js` — Sunucu ayarları, muafiyet, sayaçlar, log gönderimi ve ceza/olay yönetimi.
+- `src/yedek.js` — Rol/kanal yedekleme ve geri yükleme.
+- `src/denetim.js` — Denetim kaydı tabanlı koruma kuralları.
+- `src/sohbet.js` — Mesaj ve düzenleme denetimi.
+- `src/raid.js` — Toplu giriş (raid) koruması.
+- `src/komutlar.js` — `/guvenlik` slash komutları.
 
----
+## Ortam Değişkenleri
 
-## 🚂 Railway Üzerinde Kalıcı Veri Dosyası (Volume) Nasıl Oluşturulur?
-
-Railway'de standart konteynerler geçicidir (ephemeral). Botun yeniden başlatmalarda veya güncellemelerde **hafızasını kaybetmemesi için Railway Volume** bağlanmalıdır:
-
-### Adım Adım Kurulum:
-1. **Railway Kontrol Paneline Girin:** [railway.com](https://railway.com) üzerinden projenizi ve bot servisinizi açın.
-2. **Volumes Sekmesine Gidin:** Bot servisinizin ayarlarında **Settings** veya üst sekmelerden **Volumes** bölümüne tıklayın.
-3. **Yeni Volume Ekleyin:** **"+ New Volume"** veya **"Add Volume"** butonuna basın.
-4. **Mount Path (Bağlama Yolu) Belirleyin:**
-   * Mount Path alanına tam olarak şunu yazın:
-     ```text
-     /app/data
-     ```
-5. **Environment Variables (Değişkenler) Bölümüne Ekleyin:**
-   * Servisinizin **Variables** sekmesinde şu değişkeni tanımlayın:
-     ```env
-     DATA_DIR=/app/data
-     ```
-6. **Deploy / Yeniden Başlat:** Servisiniz deploy olduğunda bot `/app/data/security_vault.db` dosyasını kalıcı SSD disk üzerinde oluşturacak ve sunucu yeniden başlasa dahi **hiçbir log, sabıka ve yedek silinmeyecektir!**
-
----
-
-## 🧠 Profesyonel Hafıza ve Güvenlik Mimarisi
-
-1. **Olay Günlüğü (Event Journal):**
-   * Silinen her kanal, rol, ban, kick, webhook, spam ve raid denemesi zaman damgası, fail ID'si ve yapılan işlemle kalıcı SQLite veritabanına kaydedilir.
-2. **Sabıka Kütüğü (Offender Profiler):**
-   * Her kullanıcının ihlal geçmişi hafızada tutulur.
-   * **Kademeli Ceza Sistemi:**
-     * **1. İhlal (Strike 1):** 15 dakika Timeout (Susturma) & İhtar.
-     * **2. İhlal (Strike 2):** Tüm rolleri çekme, karantinaya alma ve 24 saat Timeout.
-     * **3. İhlal (Strike 3):** Sunucudan kalıcı Yasaklama (Ban).
-     * *Not: Kanal/Rol silme veya Mass Ban gibi kritik suçlarda strike beklemeden anında Ban uygulanır!*
-3. **Snapshot Yedekleme Motoru:**
-   * Bot her 30 dakikada bir tüm kanalları (özel izinleri/overwrites dahil) ve rolleri yedekler. Silinen bir varlık olursa anında bu yedekten geri yüklenir.
-4. **Sıfır Çökme Kalkanı (Zero-Crash Boundary):**
-   * Discord API'den gelebilecek `50013` (Yetki Yetersiz), `10008` (Mesaj Bulunamadı), `429` (Rate Limit) gibi hatalar `safeExecute` katmanıyla güvenle yutulur ve bot asla çökmez.
-5. **Bellek Sızıntısı Önleyici (Cache Sweeper):**
-   * Bellekteki geçici spam haritaları her 5 dakikada bir temizlenir, bot aylarca açık kalsa dahi RAM kullanımı stabil kalır.
-
----
-
-## 🎮 Discord Slash Komutları
-
-Yöneticiler ve whitelist roller Discord içinden botun hafızasını canlı sorgulayabilir:
-
-* `/guvenlik-durum`: Hafıza motoru durumunu, RAM kullanımını, engellenen saldırı sayısını ve bot sağlığını gösterir.
-* `/sabika-sorgula <kullanici>`: Seçilen kullanıcının geçmişteki ihlallerini, strike sayısını ve aldığı cezaları döker.
-* `/son-olaylar`: Veritabanındaki son 10 güvenlik olayını ve uygulanan önlemleri listeler.
-
----
-
-## ⚙️ Değişkenler (.env / Railway Variables)
+`.env.example` dosyasındaki gibi:
 
 ```env
-BOT_TOKEN=YOUR_BOT_TOKEN
-GUILD_ID=YOUR_SERVER_ID
-GİLD_İD=YOUR_SERVER_ID
-OWNER_ID=YOUR_DISCORD_USER_ID
-SECURITY_LOG_CHANNEL_ID=YOUR_SECURITY_LOG_CHANNEL_ID
+BOT_TOKEN=
 DATA_DIR=/app/data
-QUARANTINE_ROLE_ID=
 ```
+
+> Railway üzerinde ayarların ve yedeklerin güncellemelerde silinmemesi için mount path'i `/app/data` olan bir **Volume** bağlanması zorunludur.
+
+## Kurulum
+
+```bash
+npm install
+npm start
+```
+
+## Komutlar (Sadece Sahip)
+
+- `/guvenlik kur` — İzinleri kontrol eder ve ilk yedeği alır.
+- `/guvenlik ac` / `/guvenlik kapat` — Korumayı açar veya gözlem moduna alır.
+- `/guvenlik durum` — Koruma durumunu ve son 10 olayı gösterir.
+- `/guvenlik yedek` — Anında yedek alır.
+- `/guvenlik test` — Log kanalına test mesajı gönderir.
+- `/guvenlik liste` — Sunucunun muaf listelerini ve karantina rolünü gösterir.
+- `/guvenlik rol-ekle` / `rol-cikar` — Muaf rol ekler/çıkarır.
+- `/guvenlik uye-ekle` / `uye-cikar` — Muaf üye ekler/çıkarır.
+- `/guvenlik bot-ekle` / `bot-cikar` — Güvenli bot ekler/çıkarır.
+- `/guvenlik kategori-ekle` / `kategori-cikar` — Ticket gibi muaf kategori ekler/çıkarır.
+- `/guvenlik karantina` — Karantina rolünü ayarlar.
+
+## Yeni Sunucu Ekleme
+
+Kod değiştirmeye gerek yoktur. Botu sunucuya ekledikten sonra rolünü **en üste** taşıyıp Discord üzerinden sırayla çalıştırın:
+
+1. `/guvenlik rol-ekle` (her muaf rol için)
+2. `/guvenlik bot-ekle` (güvenli botlar için)
+3. `/guvenlik kategori-ekle` (gerekirse) ve `/guvenlik karantina`
+4. `/guvenlik liste` ile kontrol edin
+5. `/guvenlik kur`, ardından gözlem sonrası `/guvenlik ac`
